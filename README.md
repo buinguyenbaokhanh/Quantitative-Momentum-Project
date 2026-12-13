@@ -2,11 +2,11 @@
 
 A monthly portfolio bought the eight strongest and sold short the eight weakest stocks in a fixed universe of 42 US-listed equities. From January 2015 through December 2024, **$1 grew to $1.10 after costs**. Removing fees raised it to $1.25. The largest loss came from the short positions.
 
-[Interactive report](results/report.html) · [Results by period](results/summary.csv) · [Sensitivity tests](results/sensitivity.csv) · [All 120 rebalances](results/orders.csv)
+[Interactive report](results/report.html) · [Results by period](results/summary.csv) · [Sensitivity tests](results/sensitivity.csv) · [All 120 rebalances](results/orders.csv) · [Project cover](results/momentum-cover.png)
 
 To explore the report, download `results/report.html` and open it locally in a browser. It works offline. Switch between growth and drawdown, compare periods, or select a rebalance to see the rankings behind the trades.
 
-![Growth of one dollar for net momentum, a zero-cost simulation and SPY, with the strategy drawdown below](results/performance.png)
+![Long–short momentum over 2015–2024, with 10.12% cumulative return after costs and 25.21% with no costs](results/momentum-cover.png)
 
 ## What the backtest found
 
@@ -17,6 +17,8 @@ To explore the report, download `results/report.html` and open it locally in a b
 | SPY buy and hold | 245.82% | 13.24% | 17.61% | 0.79 | −33.72% |
 
 SPY shows what owning the broad market returned over the same dates. It carries different risk from a portfolio targeting equal long and short dollar exposure. Daily net strategy returns had a correlation of just 0.039 with SPY.
+
+![Growth of one dollar for net momentum, a zero-cost simulation and SPY, with the strategy drawdown below](results/performance.png)
 
 **Where did the drawdown come from?** From the peak on 13 October 2020 to the trough on 23 March 2023, short holdings lost 64.41% of peak capital. Long holdings added 6.65% and fees took 1.79%. Those contributions sum to the 59.55% decline. The portfolio remained below its peak at the end of 2024.
 

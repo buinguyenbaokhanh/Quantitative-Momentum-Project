@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .analysis import drawdown_attribution
-from .plot import plot_performance
+from .plot import plot_cover, plot_performance
 from .archive import ARCHIVE_REF
 from .research import Study
 
@@ -47,6 +47,7 @@ def write_report(folder: Path, study: Study, prices, source, seed=42):
     study.intervals.to_csv(folder / "intervals.csv")
 
     plot_performance(study, LABELS[source], folder / "performance.png")
+    plot_cover(study, LABELS[source], folder / "momentum-cover.png")
     panel = prices.to_csv(date_format="%Y-%m-%d", lineterminator="\n", float_format="%.17g")
     metadata = {
         "source": source, "label": LABELS[source],

@@ -66,6 +66,10 @@ class StudyTests(unittest.TestCase):
             self.assertEqual(len(payload["orders"]), run["fills"] * self.cfg.side * 2)
             self.assertEqual(len(pd.read_csv(out / "orders.csv")), 42 * run["fills"])
             self.assertTrue((out / "performance.png").read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a")))
+            cover = (out / "momentum-cover.png").read_bytes()
+            self.assertTrue(cover.startswith(bytes.fromhex("89504e470d0a1a0a")))
+            self.assertEqual(int.from_bytes(cover[16:20], "big"), 1280)
+            self.assertEqual(int.from_bytes(cover[20:24], "big"), 640)
             scenarios = pd.read_csv(out / "sensitivity.csv")
             self.assertEqual(len(scenarios), 7)
             for i, field in enumerate(["net_return", "frictionless"]):
