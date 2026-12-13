@@ -1,21 +1,21 @@
-"""
-backtest.py
-A deliberately simple, from-scratch backtesting engine.
-
-Design choices that matter for realism (call these out in your writeup):
-  - Signal computed at close of day t is only tradeable at close of day t+1
-    (execution_lag), since you can't react to a close price before it prints.
-  - Transaction costs applied on every change in position (turnover-based).
-  - Returns computed on rebalanced weights, not just buy-and-hold.
-"""
+"""Close-to-close portfolio accounting for sparse, dated trading decisions."""
 
 import numpy as np
 import pandas as pd
 
 
 def compute_returns(prices: pd.DataFrame) -> pd.DataFrame:
-    """Simple daily percentage returns."""
-    return prices.pct_change()
+    """Simple returns. Missing observations must never become flat returns."""
+    return prices.pct_change(fill_method=None)
+
+
+def _validate_panel(frame: pd.DataFrame, name: str) -> None:
+    if not isinstance(frame.index, pd.DatetimeIndex):
+        raise ValueError(f"{name} needs a DatetimeIndex")
+    if not frame.index.is_unique or not frame.index.is_monotonic_increasing:
+        raise ValueError(f"{name} dates must be unique and increasing")
+    if not frame.columns.is_unique or not np.isfinite(frame.to_numpy(dtype=float)).all():
+        raise ValueError(f"{name} needs unique columns and complete, finite values")
 
 
 def run_backtest(
@@ -23,90 +23,122 @@ def run_backtest(
     weights: pd.DataFrame,
     execution_lag: int = 1,
     cost_bps: float = 10,
+    borrow_bps: float = 0,
 ) -> pd.DataFrame:
+    """Trade targets at the close, after marking the old book to market.
+
+    Each weights row is a decision, even if identical to the last. Omit
+    non-decision dates to let positions drift. A zero row closes the book.
+    Lag is measured in price observations. Unfilled orders expire at sample
+    end and there is no forced liquidation.
+
+    Target notionals use NAV after borrow and before trading fees. Returns,
+    turnover and costs use prior-close NAV. Exposures use closing NAV after
+    trading fees. Cash and short proceeds earn zero. Borrow is annual bps on
+    the previous close's short book, charged over 252 trading sessions.
     """
-    Simulates a portfolio given target weights.
+    if (
+        isinstance(execution_lag, bool)
+        or not isinstance(execution_lag, (int, np.integer))
+        or execution_lag < 1
+    ):
+        raise ValueError("execution_lag must be a positive whole number of sessions")
+    if not np.isfinite([cost_bps, borrow_bps]).all() or min(cost_bps, borrow_bps) < 0:
+        raise ValueError("Cost and borrow rates must be finite and nonnegative")
+    _validate_panel(prices, "Prices")
+    _validate_panel(weights, "Weights")
+    if prices.empty or (prices.to_numpy(dtype=float) <= 0).any():
+        raise ValueError("Prices must be nonempty and strictly positive")
+    if set(prices.columns) != set(weights.columns):
+        raise ValueError("Each decision must specify a target for every asset")
+    decision_rows = prices.index.get_indexer(weights.index)
+    if (decision_rows < 0).any():
+        raise ValueError("Every decision date must be a price date")
 
-    Parameters
-    ----------
-    prices : DataFrame
-        Wide price matrix, index=date, columns=tickers.
-    weights : DataFrame
-        Target portfolio weights, same shape as prices. Weights on day t
-        are assumed to be *decided* using info known at day t.
-    execution_lag : int
-        Number of days between signal/weight decision and actual execution.
-        1 = trade at next day's close (realistic minimum).
-    cost_bps : float
-        Round-trip-ish transaction cost in basis points, applied to
-        the traded notional (change in weight) each rebalance.
+    targets = weights[prices.columns].to_numpy(dtype=float)
+    orders = dict(zip(decision_rows + execution_lag, targets))
+    returns = compute_returns(prices.astype(float)).to_numpy(copy=True)
+    returns[0] = 0.0  # initial observation has no prior close
+    positions = np.zeros(len(prices.columns))  # signed dollar notionals
+    nav = 1.0
+    rows = []
+    for i, moves in enumerate(returns):
+        # Only yesterday's holdings earn today's close-to-close return.
+        short = positions < 0
+        borrow = -positions[short].sum() * borrow_bps / (10_000 * 252)
+        pnl = positions * moves
+        long_pnl, short_pnl = pnl[~short].sum(), pnl[short].sum()
+        positions += pnl
+        pre_trade = nav + long_pnl + short_pnl - borrow
+        if not np.isfinite(pre_trade) or pre_trade <= 0:
+            raise ValueError(f"Invalid pre-trade NAV on {prices.index[i].date()}")
 
-    Returns
-    -------
-    DataFrame with columns: gross_return, turnover, cost, net_return, equity_curve
-    """
-    returns = compute_returns(prices)
+        traded = 0.0
+        if i in orders:
+            target = orders[i] * pre_trade
+            traded = np.abs(target - positions).sum()
+            positions = target
+        fee = traded * cost_bps / 10_000
+        close = pre_trade - fee
+        if not np.isfinite(close) or close <= 0:
+            raise ValueError(f"Invalid post-trade NAV on {prices.index[i].date()}")
 
-    # Lag weights so we only trade on info available at decision time
-    lagged_weights = weights.shift(execution_lag)
+        rows.append({
+            "long_return": long_pnl / nav,
+            "short_return": short_pnl / nav,
+            "gross_return": (long_pnl + short_pnl) / nav,
+            "turnover": traded / nav,
+            "transaction_cost": fee / nav,
+            "borrow_cost": borrow / nav,
+            "cost": (fee + borrow) / nav,
+            "net_return": (long_pnl + short_pnl - fee - borrow) / nav,
+            "equity_curve": close,
+            "gross_exposure": np.abs(positions).sum() / close,
+            "net_exposure": positions.sum() / close,
+            "rebalance": i in orders,
+        })
+        nav = close
 
-    # Portfolio gross return = sum(weight_i * return_i) each day
-    gross_return = (lagged_weights * returns).sum(axis=1)
+    return pd.DataFrame(rows, index=prices.index)
 
-    # Turnover = sum of absolute change in weights day over day
-    turnover = lagged_weights.diff().abs().sum(axis=1)
-    cost = turnover * (cost_bps / 10000)
 
-    net_return = gross_return - cost
-
-    equity_curve = (1 + net_return.fillna(0)).cumprod()
-
-    result = pd.DataFrame({
-        "gross_return": gross_return,
-        "turnover": turnover,
-        "cost": cost,
-        "net_return": net_return,
-        "equity_curve": equity_curve,
-    })
-
-    return result
+def drawdown(returns: pd.Series) -> pd.Series:
+    """Drawdown from the high-water mark, including initial capital of one."""
+    equity = (1 + returns).cumprod()
+    return equity / equity.cummax().clip(lower=1.0) - 1
 
 
 def performance_summary(result: pd.DataFrame, periods_per_year: int = 252) -> dict:
+    """Rebase each supplied slice to one. Sharpe assumes zero cash return.
+
+    Gross compounds the actual book's returns before daily fees. Fees affect
+    future sizing, so simulate again at zero rates for a frictionless book.
+    Cost drag is the gap in compounded returns, in units of initial capital.
     """
-    Computes standard performance stats from a backtest result DataFrame.
-    """
-    net_returns = result["net_return"].dropna()
-    gross_returns = result["gross_return"].dropna()
+    if result.empty or not np.isfinite(periods_per_year) or periods_per_year <= 0:
+        raise ValueError("A nonempty sample and positive annualization factor are required")
+    fields = result[["net_return", "gross_return", "turnover"]]
+    if not np.isfinite(fields.to_numpy(dtype=float)).all():
+        raise ValueError("Summary requires finite returns and turnover")
 
-    total_return = result["equity_curve"].iloc[-1] - 1
-    n_years = len(net_returns) / periods_per_year
-    cagr = (1 + total_return) ** (1 / n_years) - 1 if n_years > 0 else np.nan
-
-    ann_vol = net_returns.std() * np.sqrt(periods_per_year)
-    sharpe = (net_returns.mean() * periods_per_year) / ann_vol if ann_vol > 0 else np.nan
-
-    # Gross (pre-cost) equivalents, to isolate signal quality from execution cost
-    gross_equity = (1 + gross_returns.fillna(0)).cumprod()
-    gross_total_return = gross_equity.iloc[-1] - 1
-    gross_ann_vol = gross_returns.std() * np.sqrt(periods_per_year)
-    gross_sharpe = (gross_returns.mean() * periods_per_year) / gross_ann_vol if gross_ann_vol > 0 else np.nan
-
-    running_max = result["equity_curve"].cummax()
-    drawdown = (result["equity_curve"] - running_max) / running_max
-    max_drawdown = drawdown.min()
-
-    win_rate = (net_returns > 0).mean()
-
+    net, gross = fields["net_return"], fields["gross_return"]
+    net_wealth = (1 + net).prod()
+    gross_wealth = (1 + gross).prod()
+    # A constant series can acquire tiny nonzero std through rounding.
+    scale = np.sqrt(periods_per_year)
+    annual_vol = 0.0 if len(net) > 1 and net.nunique() == 1 else net.std() * scale
+    gross_vol = 0.0 if len(gross) > 1 and gross.nunique() == 1 else gross.std() * scale
+    turnover = fields["turnover"].mean()
     return {
-        "total_return": total_return,
-        "cagr": cagr,
-        "annual_volatility": ann_vol,
-        "sharpe_ratio": sharpe,
-        "max_drawdown": max_drawdown,
-        "win_rate": win_rate,
-        "avg_daily_turnover": result["turnover"].mean(),
-        "total_cost_drag": result["cost"].sum(),
-        "gross_total_return": gross_total_return,
-        "gross_sharpe_ratio": gross_sharpe,
+        "total_return": net_wealth - 1,
+        "cagr": net_wealth ** (periods_per_year / len(net)) - 1,
+        "annual_volatility": annual_vol,
+        "sharpe_ratio": net.mean() * periods_per_year / annual_vol if annual_vol > 0 else np.nan,
+        "max_drawdown": drawdown(net).min(),
+        "win_rate": (net > 0).mean(),
+        "avg_daily_turnover": turnover,
+        "annual_turnover": turnover * periods_per_year,
+        "total_cost_drag": gross_wealth - net_wealth,
+        "gross_total_return": gross_wealth - 1,
+        "gross_sharpe_ratio": gross.mean() * periods_per_year / gross_vol if gross_vol > 0 else np.nan,
     }

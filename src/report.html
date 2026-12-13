@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Long–short momentum · Research report</title>
+<style>
+:root{--ink:#122f39;--faint:#526972;--paper:#f6f7f4;--line:#dce4e1;--teal:#00766a;--blue:#4962b0;--gold:#ab6c19;--red:#ad4535}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1160px,94%);margin:auto;padding:28px 0 42px}
+header,.row,.controls,.legend,.mark,.toggle,.date-nav{display:flex;align-items:center}
+header,.row{justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding-bottom:18px;border-bottom:1px solid #c8d3cf}
+.mark{gap:10px;font-weight:700;font-size:13px;letter-spacing:1.55px}
+.mark svg{background:var(--ink);padding:5px;border-radius:6px}
+.source{font:12px/1.5 ui-monospace,monospace;color:var(--teal)}
+.warn{background:#ffebbb;color:#803700;padding:4px 8px}
+h1,h2,h3,p{margin:0}
+h1{font:normal clamp(38px,4.1vw,56px)/1.1 Georgia,serif;letter-spacing:-1.6px}
+h2{font-size:21px;line-height:1.2;letter-spacing:-.4px}
+h3{font-size:15px}
+p,small,footer,caption{color:var(--faint)}
+p{font-size:14px}
+small{display:block;font-size:12px;line-height:1.6}
+.intro{padding:27px 0 22px}
+.intro p{margin-top:9px}
+.toggle,.date-nav{background:#e8edea;padding:4px;border-radius:8px;gap:2px}
+button,select{cursor:pointer;border:none;background:transparent;color:var(--faint);font:inherit;font-weight:600;font-size:13px;white-space:nowrap;padding:8px 14px;border-radius:5px}
+button:hover,select:hover{color:var(--ink);background:#f8faf8}
+button[aria-pressed=true],select{background:white;color:var(--ink);box-shadow:0 1px 3px #15342818}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,select:focus-visible,#plot:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.card{background:white;border:1px solid var(--line);border-radius:13px;padding:24px 27px;margin-bottom:18px;min-width:0}
+#overview{padding-top:0}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);margin:0 -27px 21px;border-bottom:1px solid var(--line)}
+.metric{padding:20px 26px}
+.metric+.metric{border-left:1px solid var(--line)}
+.eyebrow,.metric b,th{font-size:11px;text-transform:uppercase;letter-spacing:1.1px;font-weight:700;color:var(--faint)}
+.metric strong,.stat{display:block;font-weight:500;letter-spacing:-1px;font-size:clamp(28px,2.7vw,37px);line-height:1.3;margin:4px 0}
+.positive,.long{color:var(--teal)}
+.negative,.short{color:var(--red)}
+.legend,.controls{gap:18px;flex-wrap:wrap}
+.legend{font-size:13px;gap:14px;color:var(--ink);margin:9px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:17px;border-top:3px solid var(--c)}
+#plot{position:relative;width:100%;height:315px;cursor:crosshair;touch-action:pan-y}
+svg{display:block}
+#plot svg{width:100%;height:100%;overflow:visible}
+#tooltip{position:absolute;background:var(--ink);padding:11px 15px;border-radius:7px;top:14px;pointer-events:none;color:white;width:166px;font-size:12px;box-shadow:0 4px 14px #0001}
+#tooltip div{display:flex;justify-content:space-between;margin-top:3px}
+.note{padding-top:13px;border-top:1px solid var(--line);font-size:13px}
+#caption{margin-top:8px}
+.subhead{margin:34px 0 16px;font:normal 30px Georgia,serif}
+.grid{display:grid;grid-template-columns:1.12fr 1fr;gap:18px}
+.stack{display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.stack section+section{padding-top:14px;border-top:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stats strong{font-size:24px;font-weight:500;display:block}
+.stat{font-size:29px}
+#annual{margin-top:15px}
+.year{display:grid;grid-template-columns:43px 1fr 70px 70px;gap:9px;align-items:center;text-align:right;font-size:13px;min-height:29px}
+.year>span:first-child{text-align:left}
+.track{position:relative;height:100%;background:linear-gradient(to right,transparent calc(50% - .5px),#afbfbc calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px))}
+.bar{height:10px;display:block;position:absolute;top:calc(50% - 5px)}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{text-align:right;border-bottom:1px solid var(--line);padding:11px 14px}
+th:first-child,td:first-child{text-align:left}
+tbody tr:first-child{background:#edf6f3;font-weight:600}
+tbody tr:last-child td{border-bottom:none}
+table+small,.card>small:last-child{margin-top:12px}
+#scenarios{margin-top:12px}
+.books{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin:12px 0}
+.holding{display:grid;grid-template-columns:56px 1fr 80px 75px;font-size:13px;text-align:right;align-items:center;padding:6px 0;border-bottom:1px solid #eef2ef}
+.holding :first-child{text-align:left}
+.holding i{height:7px;background:currentColor;opacity:.72}
+#trade-info{margin-top:14px}
+footer{padding:10px 0 16px;font-size:13px;line-height:1.7}
+footer p{margin-top:6px;font-size:13px}
+@media(max-width:850px){
+.grid{display:block}.books{grid-template-columns:1fr}.metric{padding:15px}.card{padding:19px}.metrics{margin:0 -19px 16px}
+}
+@media(max-width:640px){
+main{padding-top:15px;width:94%}header{gap:8px;padding-bottom:12px}.mark{font-size:11px}.source{font-size:11px}
+.intro{padding:18px 0}.intro p{font-size:13px}.metrics{grid-template-columns:1fr 1fr}
+.metric:nth-child(3){border:0}.metric:nth-child(n+3){border-top:1px solid var(--line)}
+.metric strong{font-size:25px}.metric b{font-size:10px}.metric small{font-size:11px}
+.toggle button,select,.date-nav button{padding:7px 10px}.legend{gap:9px;font-size:12px}.legend i{width:12px}
+#plot{height:260px}.note{font-size:12px}.year{grid-template-columns:35px 1fr 60px 60px;gap:5px}
+.holding{grid-template-columns:50px 1fr 70px 65px}.stats strong{font-size:21px}
+}
+@media print{body{background:white}main{width:100%;padding:0}.card{break-inside:avoid}.toggle,button{display:none}.table-wrap{overflow:visible}td,th{padding:5px;font-size:10px}#tooltip{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="mark"><svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17 9 10 13 14 22 5M3 22 9 16 13 20 22 11" fill="none" stroke="#90e2ce" stroke-width="2.4"/></svg>EQUITY RESEARCH</div>
+<span id="source" class="source"></span>
+</header>
+<div class="intro row">
+<div><h1>Long–short momentum</h1><p id="subtitle"></p></div>
+<div class="toggle" id="periods" aria-label="Evaluation period" role="group">
+<button data-key="Full" aria-pressed="true">Full sample</button>
+<button data-key="Design" aria-pressed="false">Design</button>
+<button data-key="Holdout" aria-pressed="false">Holdout</button>
+</div>
+</div>
+<section class="card" id="overview">
+<div class="metrics" id="metrics" aria-live="polite"></div>
+<div class="row"><div><h2 id="chart-title">Growth of $1</h2><small id="dates"></small></div>
+<div class="toggle" id="views" role="group" aria-label="Chart metric">
+<button data-key="growth" aria-pressed="true">Growth</button>
+<button data-key="drawdown" aria-pressed="false">Drawdown</button>
+</div></div>
+<div class="legend">
+<span><i style="--c:var(--teal)"></i>Momentum, net</span>
+<span><i style="--c:var(--gold);border-top-style:dashed"></i>No costs</span>
+<span><i style="--c:var(--blue)"></i>SPY</span>
+</div>
+<div id="plot" tabindex="0" role="img" aria-label="Portfolio paths. Move across the chart or use the arrow keys to inspect dates."><svg aria-hidden="true"></svg><div id="tooltip" hidden></div></div>
+<p class="note" id="caption"></p>
+</section>
+<div class="subhead">Across the full sample</div>
+<div class="grid">
+<section class="card"><h2>Calendar returns</h2>
+<p>Bars show the strategy after costs.</p>
+<div id="annual"></div><small>First and last years include only the sessions evaluated.</small></section>
+<section class="card stack"><h2>Did the rankings predict returns?</h2>
+<section><div class="eyebrow">Mean monthly rank correlation</div>
+<div class="stat" id="ic"></div><p id="ci"></p></section>
+<section><h3>Dispersion and performance</h3>
+<div id="dispersion" class="stats"></div>
+<small>Forward uses dispersion known at each decision and the following holding period’s net return. Trailing compares overlapping 21-day dispersion and 126-day Sharpe windows.</small></section>
+<section><h3>Trading intensity</h3><p id="turnover"></p></section>
+</section>
+</div>
+<section class="card"><h2>What drove the largest loss?</h2>
+<p id="decline" style="margin:10px 0"></p>
+<small>Each contribution is measured against capital at the peak. The short position loses money when the stocks sold short rise.</small></section>
+<section class="card"><h2>What changed the result?</h2>
+<p>Each row changes one assumption from the monthly baseline. The no-cost run removes both fees.</p>
+<div class="table-wrap">
+<table id="scenarios">
+<thead><tr><th>Experiment</th><th>Return</th><th>CAGR</th><th>Max decline</th><th>Turnover / yr</th><th>Sharpe</th><th>Holdout Sharpe</th></tr></thead>
+<tbody></tbody></table>
+</div>
+<small id="sensitivity-note"></small>
+</section>
+<section class="card"><div class="row"><div><h2>Inside a rebalance</h2><p>Inspect the rankings and intended weights at each decision.</p></div>
+<div class="date-nav"><button id="prev" aria-label="Previous decision">←</button><select id="decision" aria-label="Decision date"></select><button id="next" aria-label="Next decision">→</button></div></div>
+<p id="trade-info" aria-live="polite"></p>
+<div class="books"><div id="long"></div><div id="short"></div></div>
+<small>Bars show absolute signal strength. Scores are adjusted returns from 252 to 21 sessions before the decision. Weights drift after each fill. The final holding period is incomplete.</small>
+</section>
+<footer><b>Research assumptions</b><p id="assumptions"></p>
+<p>The universe was chosen retrospectively and may contain survivorship bias. The holdout years were previously examined. SPY is a long-only reference with different market exposure. Results describe one historical sample and do not establish future profitability.</p></footer>
+</main>
+<script type="application/json" id="results">__RESULTS__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("results").textContent), cfg=data.config, diag=data.diagnostics;
+const pct=(x,d=1)=>x==null?"—":(x>0?"+":"")+(100*x).toFixed(d).replace("-","−")+"%";
+const num=(x,d=2)=>x==null?"—":x.toFixed(d).replace("-","−");
+const date=s=>new Date(s.slice(0,10)+"T00:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric"});
+const signed=x=>x==null?"":x>=0?"positive":"negative";
+const colors=["#00766a","#ab6c19","#4962b0"];
+let period="Full", view="growth", points=[], cursor=0;
+$("source").textContent=data.label+"  /  "+(data.symbols.length-1)+" stocks + SPY";
+if(data.source==="synthetic") $("source").classList.add("warn");
+$("subtitle").textContent="12–1 momentum  ·  "+cfg.side+" long / "+cfg.side+" short  ·  Monthly  ·  "+cfg.cost_bps+" bps per dollar traded";
+function switches(id,apply){
+  const buttons=$(id).querySelectorAll("button");
+  for(const button of buttons) button.onclick=()=>{
+    for(const b of buttons) b.setAttribute("aria-pressed",b===button);
+    apply(button.dataset.key);
+    refresh();
+  };
+}
+switches("periods",k=>period=k);
+switches("views",k=>view=k);
+function refresh(){
+  const [net,free,spy]=data.summary.filter(s=>s.period===period);
+  const items=[["Net return","total_return",pct],["Annualized return","cagr",pct],
+    ["Sharpe ratio","sharpe_ratio",num],["Max drawdown","max_drawdown",pct]];
+  $("metrics").innerHTML=items.map(([name,key,fmt],i)=>
+    '<div class="metric"><b>'+name+'</b><strong class="'+(i===0||i===3?signed(net[key]):"")+'">'+fmt(net[key],2)+'</strong><small>SPY &nbsp; '+fmt(spy[key],2)+'</small></div>').join("");
+  $("dates").textContent=date(net.start)+" – "+date(net.end)+"  ·  "+net.sessions.toLocaleString("en-US")+" sessions";
+  $("caption").textContent="With both fees set to zero, momentum returned "+pct(free.total_return,2)+". The gap versus net was "+num(100*(free.total_return-net.total_return),2)+" percentage points. SPY is a long-only comparison.";
+  $("chart-title").textContent=view==="growth"?"Growth of $1":"Decline from the previous peak";
+  let nav=[1,1,1], peak=[1,1,1];
+  points=data.daily.filter(([d])=>period==="Full"||(period==="Design"?d<=cfg.split:d>cfg.split)).map(([d,...returns])=>{
+    const values=returns.map((r,j)=>{
+      nav[j]*=1+r;
+      peak[j]=Math.max(peak[j],nav[j]);
+      return view==="growth"?nav[j]:nav[j]/peak[j]-1;
+    });
+    return {d,values};
+  });
+  cursor=points.length-1;
+  draw();
+}
+const plot=$("plot"), svg=plot.querySelector("svg"), tip=$("tooltip");
+let x,y,left,right;
+function draw(){
+  tip.hidden=true;
+  const w=plot.clientWidth, h=plot.clientHeight, top=13,bottom=h-31;
+  left=w<500?45:53; right=w-10;
+  const values=points.flatMap(p=>p.values), ref=view==="growth"?1:0;
+  let min=Math.min(ref,...values),max=Math.max(ref,...values);
+  if(min===max){min-=0.02;max+=view==="growth"?0.02:0}
+  const inc=(max-min)/5, power=10**Math.floor(Math.log10(inc));
+  const step=[1,1.5,2,2.5,3,4,5,7.5,10].find(k=>k>=inc/power)*power;
+  const lo=Math.floor(min/step)*step,hi=Math.ceil(max/step)*step;
+  x=i=>left+(right-left)*i/(points.length-1);
+  y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);
+  let html="";
+  const text=(x,y,s,anchor="end")=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="#58707a" font-size="11">'+s+'</text>';
+  for(let i=0;i<=Math.round((hi-lo)/step);i++){
+    const v=lo+i*step,ty=y(v);
+    const label=view==="growth"?"$"+v.toFixed(step<0.01?3:2):(v*100).toFixed(step<0.01?1:0)+"%";
+    html+='<path d="M'+left+' '+ty+'H'+right+'" stroke="#e1e8e5"/>'+text(left-8,ty+4,label);
+  }
+  const years=points.map((p,i)=>i===0||p.d.slice(0,4)!==points[i-1].d.slice(0,4)?i:-1).filter(i=>i>=0);
+  const ticks=years.length>2?years:Array.from({length:Math.min(points.length,w<500?3:5)},(_,i)=>i);
+  if(years.length<=2) ticks.forEach((v,i)=>ticks[i]=Math.round(i*(points.length-1)/(ticks.length-1)));
+  const stride=Math.ceil(ticks.length/Math.max(2,Math.floor((right-left)/55)));
+  for(const [j,i] of ticks.entries()){
+    if(j%stride) continue;
+    const label=years.length>2?points[i].d.slice(0,4):points[i].d.slice(0,7);
+    html+=text(Math.min(w-25,x(i)),h-10,label,"middle");
+  }
+  if(period==="Full"){
+    const idx=points.findIndex(p=>p.d>cfg.split), tx=x(idx);
+    html+='<path d="M'+tx+' '+top+'V'+bottom+'" stroke="#708889" stroke-dasharray="4 5"/>';
+    const after=tx<right-60;
+    html+=text(tx+(after?6:-6),top+11,"Holdout",after?"start":"end");
+  }
+  for(const j of [2,1,0]){
+    const path=points.map((p,i)=>(i?"L":"M")+x(i).toFixed(2)+" "+y(p.values[j]).toFixed(2)).join("");
+    html+='<path d="'+path+'" stroke="'+colors[j]+'" stroke-width="'+(j===0?2:1.6)+'" fill="none" stroke-linejoin="round" '+(j===1?'stroke-dasharray="5 3"':'')+'/>';
+  }
+  svg.innerHTML=html+'<g id="cross"></g>';
+}
+function inspect(i){
+  cursor=Math.min(Math.max(0,i),points.length-1);
+  const px=x(cursor),p=points[cursor];
+  $("cross").innerHTML='<path d="M'+px+' 12V'+(plot.clientHeight-31)+'" stroke="#73918d"/>'+p.values.map((v,j)=>'<circle cx="'+px+'" cy="'+y(v)+'" r="4" fill="'+colors[j]+'" stroke="white"/>').join("");
+  tip.innerHTML="<b>"+date(p.d)+"</b>"+p.values.map((v,j)=>"<div>"+["Net","No costs","SPY"][j]+"<b>"+(view==="growth"?"$"+v.toFixed(3):pct(v,2))+"</b></div>").join("");
+  tip.style.left=Math.max(0,Math.min(plot.clientWidth-166,px>plot.clientWidth/2?px-178:px+12))+"px";
+  tip.hidden=false;
+}
+plot.onpointermove=e=>inspect(Math.round((e.clientX-plot.getBoundingClientRect().left-left)/(right-left)*(points.length-1)));
+plot.onpointerdown=plot.onpointermove;
+plot.onpointerleave=plot.onblur=()=>{tip.hidden=true;$("cross").innerHTML=""};
+plot.onkeydown=e=>{
+  if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();inspect(cursor+(e.key==="ArrowLeft"?-1:1))}
+};
+window.addEventListener("resize",draw);
+refresh();
+const loss=data.drawdown;
+$("decline").textContent="From "+(loss.peak?date(loss.peak):"the initial investment")+" to "+date(loss.trough)+", the portfolio returned "+pct(loss.decline,2)+". Long holdings contributed "+pct(loss.long,2)+", short holdings "+pct(loss.short,2)+" and fees "+pct(loss.fees,2)+".";
+const limit=Math.max(.001,...data.annual.map(a=>Math.abs(a.net_return)));
+$("annual").innerHTML='<div class="year eyebrow"><span>Year</span><span></span><span>Net</span><span>SPY</span></div>'+data.annual.map(a=>{
+  const r=a.net_return,width=48*Math.abs(r)/limit;
+  return '<div class="year"><span>'+a.year+'</span><span class="track"><i class="bar '+signed(r)+'" style="background:currentColor;width:'+width+'%;left:'+(r<0?50-width:50)+'%"></i></span><b class="'+signed(r)+'">'+pct(r)+'</b><span>'+pct(a.benchmark)+'</span></div>';
+}).join("");
+$("ic").textContent=num(diag.mean_rank_ic,3);
+$("ci").textContent=diag.n_periods+" complete holding periods. "+(diag.ic_ci_low==null?"Insufficient data for a confidence interval.":"The 95% block bootstrap interval runs from "+num(diag.ic_ci_low,3)+" to "+num(diag.ic_ci_high,3)+". "+(diag.ic_ci_low<=0&&diag.ic_ci_high>=0?"It includes zero.":""));
+$("dispersion").innerHTML="<div><strong>"+num(diag.dispersion_corr,3)+"</strong><small>Forward correlation</small></div><div><strong>"+num(diag.rolling_corr,3)+"</strong><small>Trailing correlation</small></div>";
+$("turnover").textContent="Turnover averaged "+num(data.scenarios[0].annual_turnover,1)+"× capital per year with monthly trades and "+num(data.scenarios[4].annual_turnover,1)+"× with daily trades.";
+$("scenarios").querySelector("tbody").innerHTML=data.scenarios.map(s=>"<tr><td>"+s.scenario+'</td><td class="'+signed(s.total_return)+'">'+pct(s.total_return,2)+"</td><td>"+pct(s.cagr,2)+"</td><td>"+pct(s.max_drawdown)+"</td><td>"+num(s.annual_turnover,1)+"×</td><td>"+num(s.sharpe_ratio)+"</td><td>"+num(s.holdout_sharpe)+"</td></tr>").join("");
+$("sensitivity-note").textContent="Holdout begins after "+date(cfg.split)+". These comparisons are exploratory. Each portfolio uses the same evaluation dates.";
+const buckets=new Map();
+for(const order of data.orders){
+  if(!buckets.has(order.decision)) buckets.set(order.decision,[]);
+  buckets.get(order.decision).push(order);
+}
+const menu=$("decision"), decisions=[...buckets.keys()];
+for(const key of decisions) menu.add(new Option(date(key),key));
+function book(i){
+  menu.selectedIndex=i;
+  $("prev").disabled=i===0; $("next").disabled=i===decisions.length-1;
+  const orders=buckets.get(menu.value), row=data.intervals[i];
+  $("trade-info").textContent="Filled "+date(orders[0].fill)+(row?"   ·   Next fill "+date(row.next_fill_date)+"   ·   Net return "+pct(row.forward_net,2)+"   ·   Rank correlation "+num(row.rank_ic,3):"   ·   No subsequent fill in this sample");
+  const max=Math.max(.001,...orders.map(o=>Math.abs(o.score)));
+  for(const leg of ["long","short"]){
+    const long=leg==="long", side=orders.filter(o=>(o.target>0)===long);
+    if(!long) side.reverse();
+    $(leg).innerHTML='<div class="holding eyebrow"><span class="'+leg+'">'+leg+'</span><span></span><span>Score</span><span>Weight</span></div>'+side.map(o=>'<div class="holding"><b>'+o.ticker+'</b><i class="'+leg+'" style="width:'+100*Math.abs(o.score)/max+'%"></i><span>'+pct(o.score)+'</span><span>'+pct(o.target)+'</span></div>').join("");
+  }
+}
+menu.onchange=()=>book(menu.selectedIndex);
+$("prev").onclick=()=>book(menu.selectedIndex-1);
+$("next").onclick=()=>book(menu.selectedIndex+1);
+book(decisions.length-1);
+$("assumptions").textContent="Signals use the first trading day of each month. Orders fill "+cfg.lag+" session"+(cfg.lag===1?"":"s")+" later at the close. Each leg targets 100% of pre-fee capital. Trading costs are "+cfg.cost_bps+" bps of traded notional and borrow costs are "+cfg.borrow_bps+" bps per year. Cash earns zero. Annualization uses 252 sessions.";
+</script>
+</body>
+</html>
